@@ -1,0 +1,8 @@
+{
+  "ad": "tatiller",
+  "surum": "0.1.0",
+  "aciklama": "Türkiye resmî tatilleri (dinî bayramlar dahil), kamu idari izinleri ve iş günü hesabı",
+  "giris": "tatiller.eksi",
+  "lisans": "MIT",
+  "bagimliliklar": {}
+}

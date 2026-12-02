@@ -1,0 +1,196 @@
+# tatiller — Türkiye resmî tatilleri, idari izinler ve iş günü hesabı
+# Kullanım:
+#     "github.com/eksi-dili/tatiller" kullan
+#     tatiller.adı("2026-05-27") yazdır                  # "Kurban Bayramı 1. gün"
+#     tatiller.tatil_mi("2026-04-23") yazdır             # doğru
+#     tatiller.yarım_gün_mü("2026-05-26") yazdır         # doğru (arefe, 13.00'ten sonra tatil)
+#     tatiller.idari_izin_mi("2026-05-25") yazdır        # doğru (yalnızca kamu)
+#     tatiller.iş_günü_ekle("2026-05-22", 3) yazdır      # "2026-06-01"
+#
+# Üç ayrı şey vardır:
+#   1. Resmî tatil (2429 sayılı Kanun): herkes için. Arefe ve 28 Ekim öğleden sonra yarım gündür.
+#   2. Dinî bayram tarihleri: Diyanet takviminden, aşağıdaki tabloda. Tablodaki yıllar: 2026, 2027.
+#   3. İdari izin (Cumhurbaşkanlığı genelgesi): yalnızca kamu. Resmî tatil değildir; yasal süreleri
+#      durdurmaz. Bu yüzden iş_günü_ekle onu saymaz, kamuda_iş_günü_ekle sayar.
+# Tarihler "YYYY-AA-GG" metnidir.
+
+TATIL_BILINEN_YILLAR = [2026, 2027]
+
+# Her yıl aynı gün (AA-GG)
+SABIT_TATILLER = {"01-01": "Yılbaşı", "04-23": "Ulusal Egemenlik ve Çocuk Bayramı",
+    "05-01": "Emek ve Dayanışma Günü", "05-19": "Atatürk'ü Anma, Gençlik ve Spor Bayramı",
+    "07-15": "Demokrasi ve Millî Birlik Günü", "08-30": "Zafer Bayramı", "10-29": "Cumhuriyet Bayramı"}
+SABIT_YARIM_GUNLER = {"10-28": "Cumhuriyet Bayramı arefesi"}
+
+# Diyanet takvimi
+DINI_BAYRAMLAR = {"2026-03-20": "Ramazan Bayramı 1. gün", "2026-03-21": "Ramazan Bayramı 2. gün",
+    "2026-03-22": "Ramazan Bayramı 3. gün", "2026-05-27": "Kurban Bayramı 1. gün",
+    "2026-05-28": "Kurban Bayramı 2. gün", "2026-05-29": "Kurban Bayramı 3. gün",
+    "2026-05-30": "Kurban Bayramı 4. gün",
+    "2027-03-09": "Ramazan Bayramı 1. gün", "2027-03-10": "Ramazan Bayramı 2. gün",
+    "2027-03-11": "Ramazan Bayramı 3. gün", "2027-05-16": "Kurban Bayramı 1. gün",
+    "2027-05-17": "Kurban Bayramı 2. gün", "2027-05-18": "Kurban Bayramı 3. gün",
+    "2027-05-19": "Kurban Bayramı 4. gün"}
+DINI_AREFELER = {"2026-03-19": "Ramazan Bayramı arefesi", "2026-05-26": "Kurban Bayramı arefesi",
+    "2027-03-08": "Ramazan Bayramı arefesi", "2027-05-15": "Kurban Bayramı arefesi"}
+
+# Cumhurbaşkanlığı genelgeleri (yalnızca kamu): "tam" ya da "yarım" (öğleye kadar)
+IDARI_IZINLER = {"2026-05-25": "tam", "2026-05-26": "yarım"}
+
+GUN_ADLARI = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+# Tarihi denetler, "YYYY-AA-GG" olarak döndürür ("2026-5-7" gibi yazımları da düzeltir)
+tatiller_düzelt(tarih: metin) işlevi:
+    t = tarih_oku(kırp(tarih) + " 12:00")
+    yıl = sayıya_çevir(tarih_yaz(t, "YYYY"))
+    yıl TATIL_BILINEN_YILLARda yoksa:
+        hata_ver($"{yıl} yılının dinî bayram tarihleri bu sürümde yok (bilinen yıllar: 2026, 2027). Kütüphaneyi güncelleyin: eksi al")
+    tarih_yaz(t, "YYYY-AA-GG") döndür
+
+tatiller_gün_no(tarih: metin) işlevi:
+    # 0 = Pazartesi … 6 = Pazar (5 Ocak 1970 pazartesidir)
+    f = gün_farkı(tarih_oku("1970-01-05 12:00"), tarih_oku(tarih + " 12:00"))
+    ((f % 7) + 7) % 7 döndür
+
+tatiller_gün_adı(tarih: metin) işlevi:
+    GUN_ADLARI[tatiller_gün_no(tatiller_düzelt(tarih))] döndür
+
+tatiller_hafta_sonu_mu(tarih: metin) işlevi:
+    tatiller_gün_no(tatiller_düzelt(tarih)) >= 5 döndür
+
+# Resmî tatilin (ya da yarım günün) adı; değilse ""
+tatiller_adı(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    ag = parça(t, 5, 5)
+    adlar = []
+    t DINI_BAYRAMLARda varsa:
+        adlara DINI_BAYRAMLAR[t] ekle
+    t DINI_AREFELERde varsa:
+        adlara DINI_AREFELER[t] + " (13.00'ten sonra)" ekle
+    ag SABIT_TATILLERde varsa:
+        adlara SABIT_TATILLER[ag] ekle
+    ag SABIT_YARIM_GUNLERde varsa:
+        adlara SABIT_YARIM_GUNLER[ag] + " (13.00'ten sonra)" ekle
+    birleştir(adlar, "; ") döndür
+
+# Tam gün resmî tatil mi (arefeler yarım gün olduğu için yanlış döner)
+tatiller_tatil_mi(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    t DINI_BAYRAMLARda varsa:
+        doğru döndür
+    parça(t, 5, 5) SABIT_TATILLERde varsa:
+        doğru döndür
+    yanlış döndür
+
+# Öğleden sonra tatil mi (dinî bayram arefeleri ve 28 Ekim)
+tatiller_yarım_gün_mü(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    tatiller_tatil_mi(t) ise:
+        yanlış döndür
+    t DINI_AREFELERde varsa:
+        doğru döndür
+    parça(t, 5, 5) SABIT_YARIM_GUNLERde varsa:
+        doğru döndür
+    yanlış döndür
+
+# Kamuda idari izin mi (tam ya da öğleye kadar)
+tatiller_idari_izin_mi(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    t IDARI_IZINLERde varsa:
+        doğru döndür
+    yanlış döndür
+
+# Hafta sonu ve tam gün resmî tatil değilse iş günüdür. Yarım günler (arefe) iş günü sayılır.
+tatiller_iş_günü_mü(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    tatiller_gün_no(t) < 5 ve tatiller_tatil_mi(t) == yanlış döndür
+
+# Kamu için: tam gün idari izinler de iş günü değildir
+tatiller_kamuda_iş_günü_mü(tarih: metin) işlevi:
+    t = tatiller_düzelt(tarih)
+    tatiller_iş_günü_mü(t) == yanlış ise:
+        yanlış döndür
+    t IDARI_IZINLERde varsa:
+        IDARI_IZINLER[t] != "tam" döndür
+    doğru döndür
+
+tatiller_ertesi_gün(t: metin) işlevi:
+    tarih_yaz(tarih_oku(t + " 12:00") + 86400, "YYYY-AA-GG") döndür
+
+# n iş günü sonrası (yasal süreler gibi: idari izinler iş günü sayılır)
+tatiller_iş_günü_ekle(tarih: metin, n: sayı) işlevi:
+    t = tatiller_düzelt(tarih)
+    kalan = n
+    kalan > 0 oldukça:
+        t = tatiller_düzelt(tatiller_ertesi_gün(t))
+        tatiller_iş_günü_mü(t) ise:
+            kalan -= 1
+    t döndür
+
+# n kamu iş günü sonrası (tam gün idari izinler atlanır)
+tatiller_kamuda_iş_günü_ekle(tarih: metin, n: sayı) işlevi:
+    t = tatiller_düzelt(tarih)
+    kalan = n
+    kalan > 0 oldukça:
+        t = tatiller_düzelt(tatiller_ertesi_gün(t))
+        tatiller_kamuda_iş_günü_mü(t) ise:
+            kalan -= 1
+    t döndür
+
+# İki tarih arasındaki iş günü sayısı (başlangıç hariç, bitiş dahil)
+tatiller_iş_günü_sayısı(baş: metin, son: metin) işlevi:
+    t = tatiller_düzelt(baş)
+    s = tatiller_düzelt(son)
+    sayaç = 0
+    t < s oldukça:
+        t = tatiller_ertesi_gün(t)
+        tatiller_iş_günü_mü(t) ise:
+            sayaç += 1
+    sayaç döndür
+
+# Yılın bütün resmî tatilleri ve yarım günleri: "2026-05-27 Çarşamba: Kurban Bayramı 1. gün"
+tatiller_yılın_tatilleri(yıl: sayı) işlevi:
+    t = tatiller_düzelt($"{yıl}-01-01")
+    sonuç = []
+    parça(t, 0, 4) == metin(yıl) oldukça:
+        ad = tatiller_adı(t)
+        ad != "" ise:
+            sonuca $"{t} {GUN_ADLARI[tatiller_gün_no(t)]}: {ad}" ekle
+        t = tatiller_ertesi_gün(t)
+        parça(t, 0, 4) != metin(yıl) ise:
+            çık
+        t = tatiller_düzelt(t)
+    sonuç döndür
+
+test "gün adları":
+    eşit_olmalı(tatiller_gün_adı("2026-05-27"), "Çarşamba")
+    eşit_olmalı(tatiller_gün_adı("2027-03-08"), "Pazartesi")
+    doğrula(tatiller_hafta_sonu_mu("2026-03-21"))
+
+test "resmî tatiller ve yarım günler":
+    eşit_olmalı(tatiller_adı("2026-05-27"), "Kurban Bayramı 1. gün")
+    eşit_olmalı(tatiller_adı("2026-05-26"), "Kurban Bayramı arefesi (13.00'ten sonra)")
+    eşit_olmalı(tatiller_adı("2027-05-19"), "Kurban Bayramı 4. gün; Atatürk'ü Anma, Gençlik ve Spor Bayramı")
+    eşit_olmalı(tatiller_adı("2026-06-10"), "")
+    doğrula(tatiller_tatil_mi("2026-04-23"))
+    doğrula(tatiller_tatil_mi("2026-05-26") == yanlış)
+    doğrula(tatiller_yarım_gün_mü("2026-05-26"))
+    doğrula(tatiller_yarım_gün_mü("2026-10-28"))
+    eşit_olmalı(uzunluk(tatiller_yılın_tatilleri(2026)), 17)
+
+test "idari izin ve iş günleri":
+    doğrula(tatiller_idari_izin_mi("2026-05-25"))
+    doğrula(tatiller_iş_günü_mü("2026-05-25"))
+    doğrula(tatiller_kamuda_iş_günü_mü("2026-05-25") == yanlış)
+    doğrula(tatiller_kamuda_iş_günü_mü("2026-05-26"))
+    # Cuma + 3 iş günü: 25 Pzt, 26 Salı (arefe yarım gün, iş günü), 27–30 bayram, 31 Pazar, 1 Haziran Pzt
+    eşit_olmalı(tatiller_iş_günü_ekle("2026-05-22", 3), "2026-06-01")
+    eşit_olmalı(tatiller_kamuda_iş_günü_ekle("2026-05-22", 3), "2026-06-02")
+    eşit_olmalı(tatiller_iş_günü_sayısı("2026-05-22", "2026-06-05"), 7)
+
+test "bilinmeyen yıl":
+    dene:
+        tatiller_tatil_mi("2028-01-01")
+        doğrula(yanlış)
+    olmazsa hata:
+        doğrula(desende_var(hata, "2028 yılının"))
